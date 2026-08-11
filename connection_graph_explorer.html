@@ -1,0 +1,1599 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ASM_0001 — Coolant Circuit Connection Graph</title>
+
+<style>
+  /* ============ TOKENS: light is the complete base set ============ */
+  :root {
+    --ground:      #eef0f3;
+    --surface:     #ffffff;
+    --surface-2:   #e6eaee;
+    --line:        #cbd3da;
+    --line-soft:   #dde3e8;
+    --ink:         #1b2229;
+    --ink-2:       #52616f;
+    --ink-3:       #7d8b98;
+
+    --accent:      #0e7c86;
+    --accent-ink:  #0a5f67;
+    --accent-wash: #d8ecee;
+
+    --ok:          #2e7d5b;
+    --ok-wash:     #dcefe5;
+    --warn:        #b4700e;
+    --warn-wash:   #f6e8cf;
+
+    --canvas-bg:   #e9edf1;
+    --canvas-grid: #d5dde4;
+
+    /* Hose identity — a fixed 5-slot categorical set, assigned in order and
+       never cycled. Hues 20/256/296/352/140 are shared with the dark steps
+       below; both sets clear the all-pairs CVD and normal-vision floors and
+       sit >=13 OKLab dE from the status colors so a line never reads as a
+       status mark. Identity is additionally carried by the label on every
+       hose, which is the relief for the sub-3:1 slots. */
+    --hose-1: #971028;
+    --hose-2: #4496ff;
+    --hose-3: #6023b2;
+    --hose-4: #e56ea7;
+    --hose-5: #4fa13b;
+
+    --shadow: 0 1px 2px rgba(20,32,44,.10), 0 8px 24px -12px rgba(20,32,44,.22);
+
+    --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "SF Mono", Consolas, "Roboto Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+
+    --r: 3px;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --ground:      #12161b;
+      --surface:     #1a2027;
+      --surface-2:   #222b34;
+      --line:        #313d49;
+      --line-soft:   #263039;
+      --ink:         #dce3ea;
+      --ink-2:       #94a3b1;
+      --ink-3:       #6b7a89;
+
+      --accent:      #3fb3bd;
+      --accent-ink:  #7fd4dc;
+      --accent-wash: #12343a;
+
+      --ok:          #52b287;
+      --ok-wash:     #143128;
+      --warn:        #d99b34;
+      --warn-wash:   #362614;
+
+      --canvas-bg:   #0e1318;
+      --canvas-grid: #1b232b;
+
+      --hose-1: #dd666a;
+      --hose-2: #165db1;
+      --hose-3: #9a7be1;
+      --hose-4: #aa026b;
+      --hose-5: #217202;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px -12px rgba(0,0,0,.7);
+    }
+  }
+
+  :root[data-theme="dark"] {
+    --ground:      #12161b;
+    --surface:     #1a2027;
+    --surface-2:   #222b34;
+    --line:        #313d49;
+    --line-soft:   #263039;
+    --ink:         #dce3ea;
+    --ink-2:       #94a3b1;
+    --ink-3:       #6b7a89;
+
+    --accent:      #3fb3bd;
+    --accent-ink:  #7fd4dc;
+    --accent-wash: #12343a;
+
+    --ok:          #52b287;
+    --ok-wash:     #143128;
+    --warn:        #d99b34;
+    --warn-wash:   #362614;
+
+    --canvas-bg:   #0e1318;
+    --canvas-grid: #1b232b;
+
+    --hose-1: #dd666a;
+    --hose-2: #165db1;
+    --hose-3: #9a7be1;
+    --hose-4: #aa026b;
+    --hose-5: #217202;
+
+    --shadow: 0 1px 2px rgba(0,0,0,.5), 0 8px 24px -12px rgba(0,0,0,.7);
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--ground);
+    color: var(--ink);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-height: 100vh;
+  }
+
+  /* ============ HEADER ============ */
+  header { display: flex; flex-direction: column; gap: 12px; }
+
+  .titlerow {
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  h1 {
+    font-family: var(--mono);
+    font-size: clamp(19px, 2.4vw, 26px);
+    font-weight: 600;
+    letter-spacing: -.015em;
+    margin: 0;
+    text-wrap: balance;
+  }
+
+  .subtitle {
+    color: var(--ink-2);
+    max-width: 68ch;
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 1px;
+    background: var(--line-soft);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+  }
+
+  .stat {
+    background: var(--surface);
+    padding: 10px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .stat .k {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: .13em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+  .stat .v {
+    font-family: var(--mono);
+    font-size: 21px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -.02em;
+  }
+  .stat .v.warnv { color: var(--warn); }
+  .stat .v.okv   { color: var(--ok); }
+
+  /* ============ MAIN GRID ============ */
+  .grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 336px;
+    gap: 14px;
+    align-items: start;
+    flex: 1;
+    min-height: 0;
+  }
+  @media (max-width: 940px) {
+    .grid { grid-template-columns: minmax(0, 1fr); }
+  }
+
+  .stage {
+    position: relative;
+    background: var(--canvas-bg);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+    min-height: 560px;
+    height: clamp(560px, 68vh, 780px);
+    box-shadow: var(--shadow);
+  }
+  canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+
+  /* floating control cluster */
+  .controls {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    background: var(--surface);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 11px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+    width: 236px;
+    backdrop-filter: blur(8px);
+    box-shadow: var(--shadow);
+  }
+
+  .ctl-title {
+    font-family: var(--mono);
+    font-size: 9.5px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .segmented {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1px;
+    background: var(--line);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+  }
+  .segmented button {
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: .05em;
+    padding: 6px 4px;
+    border: 0;
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .segmented button:hover { background: var(--surface-2); color: var(--ink); }
+  .segmented button[aria-pressed="true"] {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 600;
+  }
+  :root[data-theme="dark"] .segmented button[aria-pressed="true"],
+  :root:not([data-theme="light"]) .segmented button[aria-pressed="true"] { color: #06181b; }
+
+  .slider { display: flex; flex-direction: column; gap: 3px; }
+  .slider label {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-2);
+    display: flex;
+    justify-content: space-between;
+    font-variant-numeric: tabular-nums;
+  }
+  .slider label b { color: var(--ink); font-weight: 600; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 3px;
+    background: var(--line);
+    border-radius: 2px;
+    outline-offset: 4px;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 13px; height: 13px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid var(--surface);
+    box-shadow: 0 0 0 1px var(--line);
+  }
+
+  .btnrow { display: flex; gap: 6px; }
+  .btn {
+    flex: 1;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    background: var(--surface);
+    color: var(--ink-2);
+    cursor: pointer;
+    transition: background .12s, color .12s, border-color .12s;
+  }
+  .btn:hover { background: var(--surface-2); color: var(--ink); border-color: var(--ink-3); }
+
+  /* energy meter — the relaxation readout */
+  .energy { display: flex; flex-direction: column; gap: 4px; }
+  .meter {
+    height: 3px;
+    background: var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+  .meter i {
+    display: block;
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width .18s linear, background .3s;
+  }
+  .meter i.settled { background: var(--ok); }
+
+  /* hover tooltip over canvas */
+  .tip {
+    position: absolute;
+    pointer-events: none;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    padding: 6px 9px;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink);
+    box-shadow: var(--shadow);
+    opacity: 0;
+    transition: opacity .1s;
+    white-space: nowrap;
+    z-index: 5;
+  }
+  .tip.on { opacity: 1; }
+  .tip .muted { color: var(--ink-3); }
+
+  .hint {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--ink-3);
+    text-align: right;
+    line-height: 1.7;
+    pointer-events: none;
+  }
+
+  /* ============ INSPECTOR RAIL ============ */
+  .rail { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--r);
+    overflow: hidden;
+  }
+  .panel > h2 {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .14em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    margin: 0;
+    padding: 9px 13px;
+    border-bottom: 1px solid var(--line-soft);
+    background: var(--surface-2);
+  }
+  .panel .body { padding: 13px; display: flex; flex-direction: column; gap: 11px; }
+
+  .empty {
+    color: var(--ink-3);
+    font-size: 12.5px;
+    font-style: italic;
+    padding: 4px 0;
+  }
+
+  .insp-title {
+    font-family: var(--mono);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    word-break: break-word;
+    line-height: 1.35;
+  }
+  .titlebar {
+    display: inline-block;
+    width: 20px;
+    height: 4px;
+    border-radius: 2px;
+    margin-right: 8px;
+    vertical-align: middle;
+  }
+  .insp-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    padding: 3px 7px;
+    border-radius: 2px;
+    font-weight: 600;
+  }
+  .pill.ok   { background: var(--ok-wash);   color: var(--ok); }
+  .pill.warn { background: var(--warn-wash); color: var(--warn); }
+  .pill::before {
+    content: "";
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  table.kv { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  table.kv th, table.kv td {
+    text-align: left;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--line-soft);
+    font-size: 12px;
+  }
+  table.kv tr:last-child th, table.kv tr:last-child td { border-bottom: 0; }
+  table.kv th {
+    font-family: var(--mono);
+    font-size: 10px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    font-weight: 400;
+    width: 47%;
+  }
+  table.kv td { font-family: var(--mono); text-align: right; }
+  table.kv td.bad  { color: var(--warn); font-weight: 600; }
+  table.kv td.good { color: var(--ok); }
+  table.kv td.rawname {
+    font-size: 10.5px;
+    color: var(--ink-2);
+    word-break: break-all;
+    line-height: 1.4;
+  }
+
+  .endcard {
+    border: 1px solid var(--line-soft);
+    border-radius: var(--r);
+    padding: 9px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .endcard.warnend { border-color: var(--warn); background: var(--warn-wash); }
+  .endcard .ehead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .endcard .ename {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    word-break: break-word;
+  }
+
+  .note {
+    font-size: 12px;
+    color: var(--ink-2);
+    border-left: 2px solid var(--warn);
+    padding-left: 9px;
+    line-height: 1.5;
+  }
+
+  .legend { display: flex; flex-direction: column; gap: 9px; }
+  .legrow { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--ink-2); }
+  .swatch { width: 22px; height: 3px; border-radius: 2px; flex: none; }
+  .swatch.solidline { background: var(--ink-2); }
+  .swatch.dashline {
+    background: repeating-linear-gradient(90deg, var(--ink-2) 0 5px, transparent 5px 9px);
+    border-radius: 0;
+  }
+  .pipdot { width: 8px; height: 8px; flex: none; border-radius: 1px; }
+  .pipdot.ok   { background: var(--ok); }
+  .pipdot.warn { background: var(--warn); }
+
+  .hoselegend { display: flex; flex-direction: column; gap: 6px; }
+  .hoseitem {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: var(--ink-2);
+    background: none;
+    border: 0;
+    padding: 2px 0;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    border-radius: 2px;
+  }
+  .hoseitem:hover { color: var(--ink); }
+  .hoseitem .bar { width: 22px; height: 4px; border-radius: 2px; flex: none; }
+  .hoseitem .dims { color: var(--ink-3); font-size: 10.5px; margin-left: auto; }
+  .hoseitem .flag {
+    color: var(--warn);
+    font-size: 10px;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  .glyphbox { width: 22px; height: 22px; flex: none; }
+  .legnote { font-size: 11.5px; color: var(--ink-3); line-height: 1.5; }
+
+  footer {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    border-top: 1px solid var(--line);
+    padding-top: 11px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 18px;
+  }
+  footer code {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--ink-2);
+    word-break: break-all;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header>
+    <div class="titlerow">
+      <span class="eyebrow">Step 9 · Circular interface matching</span>
+      <span class="eyebrow" id="frameTag">Frame: assembly</span>
+    </div>
+    <h1 id="asmTitle">ASM_0001 — Coolant Circuit Connection Graph</h1>
+    <p class="subtitle">Every named component is a node; every hose is a line between the two openings it joins. A hose end counts as <em>connected</em> when it is coaxial, spatially coincident, and diameter-compatible with a component opening. Drag any node to re-solve the layout.</p>
+
+    <div class="stats" id="stats"></div>
+  </header>
+
+  <div class="grid">
+    <div class="stage" id="stage">
+      <canvas id="cv"></canvas>
+
+      <div class="hint">
+        drag node · click to inspect<br />
+        double-click to release a pin
+      </div>
+
+      <div class="tip" id="tip"></div>
+
+      <div class="controls">
+        <div>
+          <div class="ctl-title"><span>Layout</span></div>
+          <div class="segmented" role="group" aria-label="Layout mode">
+            <button type="button" data-mode="force" aria-pressed="true">Relax</button>
+            <button type="button" data-mode="cad" aria-pressed="false">CAD</button>
+            <button type="button" data-mode="loop" aria-pressed="false">Loop</button>
+          </div>
+        </div>
+
+        <div class="slider">
+          <label for="sRep">Node repulsion <b id="vRep">9000</b></label>
+          <input type="range" id="sRep" min="2000" max="26000" step="500" value="9000" />
+        </div>
+
+        <div class="slider">
+          <label for="sLink">Hose slack <b id="vLink">190</b></label>
+          <input type="range" id="sLink" min="90" max="360" step="5" value="190" />
+        </div>
+
+        <div class="slider">
+          <label for="sCurve">Line separation <b id="vCurve">0.18</b></label>
+          <input type="range" id="sCurve" min="0" max="0.5" step="0.01" value="0.18" />
+        </div>
+
+        <div class="energy">
+          <div class="ctl-title"><span>Relaxation</span><span id="alphaTxt" style="font-variant-numeric:tabular-nums">—</span></div>
+          <div class="meter"><i id="meterFill"></i></div>
+        </div>
+
+        <div class="btnrow">
+          <button type="button" class="btn" id="btnShake">Perturb</button>
+          <button type="button" class="btn" id="btnReset">Reset</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rail">
+      <div class="panel">
+        <h2>Inspector</h2>
+        <div class="body" id="inspector">
+          <p class="empty">Select a component or hose in the graph.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Reading the graph</h2>
+        <div class="body legend">
+          <div class="insp-sub">Hoses</div>
+          <div id="hoseLegend" class="hoselegend"></div>
+
+          <div class="insp-sub" style="margin-top:2px">Connection status</div>
+          <div class="legrow"><span class="swatch solidline"></span> Solid line — connected at both ends</div>
+          <div class="legrow"><span class="swatch dashline"></span> Dashed line — an end needs review</div>
+          <div class="legrow"><span class="pipdot ok"></span> Green pip — that end passed its checks</div>
+          <div class="legrow"><span class="pipdot warn"></span> Amber pip — that end failed its diameter check</div>
+
+          <div class="insp-sub" style="margin-top:2px">Components</div>
+          <div class="legrow"><canvas class="glyphbox" id="lgPump" width="22" height="22"></canvas> Water pump</div>
+          <div class="legrow"><canvas class="glyphbox" id="lgRad" width="22" height="22"></canvas> Radiator</div>
+          <div class="legrow"><canvas class="glyphbox" id="lgEng" width="22" height="22"></canvas> Engine</div>
+          <div class="legrow"><canvas class="glyphbox" id="lgTherm" width="22" height="22"></canvas> Thermostat</div>
+          <div class="legrow"><canvas class="glyphbox" id="lgTank" width="22" height="22"></canvas> Coolant reservoir</div>
+          <p class="legnote">Each hose carries its own colour and is labelled on the line, so identity never rests on colour alone. Line thickness scales with hose outer diameter; node size scales with the number of openings on that component.</p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2>Match thresholds</h2>
+        <div class="body">
+          <table class="kv" id="thresholds"></table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <span>Source: <code id="srcPath">data/connection_graph.json</code></span>
+    <span>Method: <code id="methodTxt"></code></span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ================= DATA ================= */
+  var DATA = {"assembly":"ASM_0001","method":"step9b_circular_interface_matching_with_ray_fallback","frame":"assembly","thresholds":{"diameter_tolerance_mm":6.0,"max_axis_angle_deg":12.0,"max_interface_search_mm":250.0,"ray_search_mm":2000.0},"interpretation":"connected means a hose end and a named component opening are coaxial, spatially coincident, and diameter-compatible. review_required preserves topology when the CAD diameters conflict.","stats":{"ports":10,"interfaces":10,"connections":8,"review":2,"unmatched":0},"reviewReasons":{"ASM_0001_INST_0006_PORT_01":"opening is spatially aligned but diameter-incompatible","ASM_0001_INST_0009_PORT_01":"opening is spatially aligned but diameter-incompatible"},"nodes":[{"id":"ASM_0001_INST_0001","name":"ENGINE","cls":"engine","ports":[{"id":"ASM_0001_INST_0001_PORT_01","dia":57.15,"rings":[57.15,63.15]},{"id":"ASM_0001_INST_0001_PORT_02","dia":57.15,"rings":[57.15,63.15]}],"pos":[-399.568,94.734,0.0]},{"id":"ASM_0001_INST_0002","name":"RADIATEUR_MISHIMOTO_MMRAD-UNI-2","cls":"radiator","ports":[{"id":"ASM_0001_INST_0002_PORT_01","dia":26.0,"rings":[26.0,28.866,29.697,34.0,36.0,38.0]},{"id":"ASM_0001_INST_0002_PORT_02","dia":34.0,"rings":[34.0,38.0]},{"id":"ASM_0001_INST_0002_PORT_03","dia":8.2,"rings":[8.2,10.2]}],"pos":[925.969,181.154,-205.067]},{"id":"ASM_0001_INST_0003","name":"THERMOSTAT","cls":"thermostat","ports":[{"id":"ASM_0001_INST_0003_PORT_01","dia":12.0,"rings":[12.0,22.911,23.676,40.834,43.259]},{"id":"ASM_0001_INST_0003_PORT_02","dia":12.7,"rings":[12.7,22.911,23.676,40.834,43.259]}],"pos":[407.359,94.734,301.279]},{"id":"ASM_0001_INST_0004","name":"EXPANSION_TANK_","cls":"coolant_reservoir","ports":[{"id":"ASM_0001_INST_0004_PORT_01","dia":13.793,"rings":[13.793,19.082,19.326,21.08,21.294,22.0]}],"pos":[583.563,349.663,729.752]},{"id":"ASM_0001_INST_0005","name":"WATER_PUMP_1","cls":"water_pump","ports":[{"id":"ASM_0001_INST_0005_PORT_01","dia":6.0,"rings":[6.0,12.0]},{"id":"ASM_0001_INST_0005_PORT_02","dia":6.0,"rings":[6.0,12.0]}],"pos":[-561.185,-56.272,548.514]}],"edges":[{"id":"ASM_0001_INST_0006","name":"HOSE_P1","od":63.5,"idd":38.1,"source":"ASM_0001_INST_0005","target":"ASM_0001_INST_0001","ends":[{"node":"ASM_0001_INST_0005","nodeName":"WATER_PUMP_1","port":"ASM_0001_INST_0005_PORT_02","hosePort":"ASM_0001_INST_0006_PORT_01","status":"review_required","conf":"low","dia":6.0,"ring":12.0,"err":26.1,"compat":false,"gap":2.6571,"lat":0.0001,"ang":0.0},{"node":"ASM_0001_INST_0001","nodeName":"ENGINE","port":"ASM_0001_INST_0001_PORT_01","hosePort":"ASM_0001_INST_0006_PORT_02","status":"connected","conf":"high","dia":57.1501,"ring":63.1501,"err":0.3499,"compat":true,"gap":0.0,"lat":0.0,"ang":0.0}]},{"id":"ASM_0001_INST_0007","name":"HOSE_P2","od":63.5,"idd":38.1,"source":"ASM_0001_INST_0001","target":"ASM_0001_INST_0003","ends":[{"node":"ASM_0001_INST_0001","nodeName":"ENGINE","port":"ASM_0001_INST_0001_PORT_02","hosePort":"ASM_0001_INST_0007_PORT_01","status":"connected","conf":"high","dia":57.1501,"ring":63.1501,"err":0.3499,"compat":true,"gap":0.0,"lat":0.0,"ang":0.0},{"node":"ASM_0001_INST_0003","nodeName":"THERMOSTAT","port":"ASM_0001_INST_0003_PORT_02","hosePort":"ASM_0001_INST_0007_PORT_02","status":"connected","conf":"high","dia":12.7,"ring":40.8339,"err":2.7339,"compat":true,"gap":-0.0,"lat":0.0,"ang":0.0}]},{"id":"ASM_0001_INST_0008","name":"HOSE_P3","od":38.1,"idd":25.4,"source":"ASM_0001_INST_0003","target":"ASM_0001_INST_0002","ends":[{"node":"ASM_0001_INST_0003","nodeName":"THERMOSTAT","port":"ASM_0001_INST_0003_PORT_01","hosePort":"ASM_0001_INST_0008_PORT_01","status":"connected","conf":"high","dia":12.0,"ring":23.676,"err":1.724,"compat":true,"gap":0.0,"lat":0.0,"ang":0.0},{"node":"ASM_0001_INST_0002","nodeName":"RADIATEUR_MISHIMOTO_MMRAD-UNI-2","port":"ASM_0001_INST_0002_PORT_01","hosePort":"ASM_0001_INST_0008_PORT_02","status":"connected","conf":"high","dia":26.0,"ring":38.0,"err":0.1,"compat":true,"gap":0.0,"lat":0.0,"ang":0.0}]},{"id":"ASM_0001_INST_0009","name":"HOSE_P4","od":38.1,"idd":25.4,"source":"ASM_0001_INST_0005","target":"ASM_0001_INST_0002","ends":[{"node":"ASM_0001_INST_0005","nodeName":"WATER_PUMP_1","port":"ASM_0001_INST_0005_PORT_01","hosePort":"ASM_0001_INST_0009_PORT_01","status":"review_required","conf":"low","dia":6.0,"ring":12.0,"err":13.4,"compat":false,"gap":-3.797,"lat":3.4308,"ang":0.0},{"node":"ASM_0001_INST_0002","nodeName":"RADIATEUR_MISHIMOTO_MMRAD-UNI-2","port":"ASM_0001_INST_0002_PORT_02","hosePort":"ASM_0001_INST_0009_PORT_02","status":"connected","conf":"high","dia":34.0,"ring":38.0,"err":0.1,"compat":true,"gap":-0.0,"lat":0.0,"ang":0.0}]},{"id":"ASM_0001_INST_0010","name":"HOSE_P5","od":20.32,"idd":7.62,"source":"ASM_0001_INST_0004","target":"ASM_0001_INST_0002","ends":[{"node":"ASM_0001_INST_0004","nodeName":"EXPANSION_TANK_","port":"ASM_0001_INST_0004_PORT_01","hosePort":"ASM_0001_INST_0010_PORT_01","status":"connected","conf":"high","dia":13.7931,"ring":21.0799,"err":0.7599,"compat":true,"gap":0.0,"lat":0.0,"ang":0.0},{"node":"ASM_0001_INST_0002","nodeName":"RADIATEUR_MISHIMOTO_MMRAD-UNI-2","port":"ASM_0001_INST_0002_PORT_03","hosePort":"ASM_0001_INST_0010_PORT_02","status":"connected","conf":"high","dia":8.2,"ring":8.2,"err":0.58,"compat":true,"gap":-0.0,"lat":0.0,"ang":0.0}]}]};
+
+  /* ================= PALETTE (token-driven, theme-aware) ================= */
+  var P = {};
+  function readPalette() {
+    var cs = getComputedStyle(document.documentElement);
+    function g(n) { return cs.getPropertyValue(n).trim(); }
+    P.ink     = g("--ink");
+    P.ink2    = g("--ink-2");
+    P.ink3    = g("--ink-3");
+    P.accent  = g("--accent");
+    P.ok      = g("--ok");
+    P.warn    = g("--warn");
+    P.surface = g("--surface");
+    P.line    = g("--line");
+    P.bg      = g("--canvas-bg");
+    P.grid    = g("--canvas-grid");
+    P.hose    = [1, 2, 3, 4, 5].map(function (i) { return g("--hose-" + i); });
+  }
+  readPalette();
+
+  var mq = window.matchMedia("(prefers-color-scheme: dark)");
+  function onThemeChange() { readPalette(); drawLegendGlyphs(); renderHoseLegend(); needsDraw = true; }
+  if (mq.addEventListener) mq.addEventListener("change", onThemeChange);
+  else if (mq.addListener) mq.addListener(onThemeChange);
+  new MutationObserver(onThemeChange).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+
+  /* ================= GRAPH MODEL ================= */
+  var nodes = [], edges = [], byId = {};
+
+  // Components are labelled by their classified type, not the raw CAD part name.
+  // "RADIATEUR_MISHIMOTO_MMRAD-UNI-2" reads as "Radiator"; the original is kept
+  // on the node and surfaced in the inspector.
+  function prettyClass(cls) {
+    if (!cls) return "Component";
+    return String(cls).replace(/[_-]+/g, " ").trim()
+      .replace(/\s+/g, " ")
+      .split(" ")
+      .map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase(); })
+      .join(" ");
+  }
+
+  function assignLabels(list) {
+    var counts = {};
+    list.forEach(function (n) { counts[n.cls] = (counts[n.cls] || 0) + 1; });
+    var seen = {};
+    list.forEach(function (n) {
+      var base = prettyClass(n.cls);
+      if (counts[n.cls] > 1) {
+        seen[n.cls] = (seen[n.cls] || 0) + 1;
+        n.label = base + " " + seen[n.cls];
+      } else {
+        n.label = base;
+      }
+    });
+  }
+
+  function buildModel(d) {
+    byId = {};
+    nodes = d.nodes.map(function (n) {
+      var o = {
+        id: n.id, name: n.name, cls: n.cls, ports: n.ports, cad: n.pos,
+        deg: 0, x: 0, y: 0, vx: 0, vy: 0, pinned: false
+      };
+      o.r = 21 + Math.min(n.ports.length, 6) * 3.4;
+      byId[n.id] = o;
+      return o;
+    });
+    assignLabels(nodes);
+
+    edges = d.edges.map(function (e, i) {
+      var s = byId[e.source], t = byId[e.target];
+      var review = e.ends.some(function (x) { return x.status !== "connected"; });
+      if (s) s.deg++;
+      if (t) t.deg++;
+      return {
+        id: e.id, name: e.name, od: e.od, idd: e.idd,
+        s: s, t: t, ends: e.ends, review: review,
+        slot: i,                       // fixed-order categorical slot, never cycled
+        w: Math.max(1.8, Math.min(6.5, e.od / 11)),
+        curve: 0, sIdx: 0
+      };
+    }).filter(function (e) { return e.s && e.t; });
+
+    // fan out parallel edges so they never sit on top of each other
+    var pairs = {};
+    edges.forEach(function (e) {
+      var k = [e.s.id, e.t.id].sort().join("|");
+      (pairs[k] = pairs[k] || []).push(e);
+    });
+    Object.keys(pairs).forEach(function (k) {
+      var grp = pairs[k], n = grp.length;
+      grp.forEach(function (e, i) { e.sIdx = n === 1 ? 0 : (i - (n - 1) / 2); });
+    });
+  }
+
+  buildModel(DATA);
+
+  /* ================= LAYOUT SEEDS ================= */
+  var W = 800, H = 600, mode = "force";
+
+  function seedCircle() {
+    var cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.3;
+    nodes.forEach(function (n, i) {
+      var a = (i / nodes.length) * Math.PI * 2 - Math.PI / 2;
+      n.x = cx + Math.cos(a) * R;
+      n.y = cy + Math.sin(a) * R;
+      n.vx = n.vy = 0;
+    });
+  }
+
+  // Plan view from real assembly coordinates: X across, Z down.
+  function layoutCAD() {
+    var xs = nodes.map(function (n) { return n.cad[0]; });
+    var zs = nodes.map(function (n) { return n.cad[2]; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs);
+    var z0 = Math.min.apply(null, zs), z1 = Math.max.apply(null, zs);
+    var pad = 110;
+    var sx = (x1 - x0) > 1e-6 ? (W - pad * 2) / (x1 - x0) : 0;
+    var sz = (z1 - z0) > 1e-6 ? (H - pad * 2) / (z1 - z0) : 0;
+    var s = Math.min(sx, sz) || 1;
+    var ox = (W - (x1 - x0) * s) / 2, oz = (H - (z1 - z0) * s) / 2;
+    nodes.forEach(function (n) {
+      n.tx = (n.cad[0] - x0) * s + ox;
+      n.ty = (n.cad[2] - z0) * s + oz;
+    });
+  }
+
+  // Walk the circuit greedily so circle neighbours are graph neighbours.
+  function layoutLoop() {
+    var adj = {};
+    nodes.forEach(function (n) { adj[n.id] = []; });
+    edges.forEach(function (e) { adj[e.s.id].push(e.t.id); adj[e.t.id].push(e.s.id); });
+
+    var order = [], seen = {};
+    var start = nodes.slice().sort(function (a, b) { return b.deg - a.deg; })[0];
+    var cur = start;
+    while (cur && !seen[cur.id]) {
+      seen[cur.id] = 1; order.push(cur);
+      var nxt = null;
+      adj[cur.id].forEach(function (id) {
+        if (!seen[id] && (!nxt || byId[id].deg < nxt.deg)) nxt = byId[id];
+      });
+      cur = nxt;
+    }
+    nodes.forEach(function (n) { if (!seen[n.id]) order.push(n); });
+
+    var cx = W / 2, cy = H / 2, R = Math.min(W, H) * 0.33;
+    order.forEach(function (n, i) {
+      var a = (i / order.length) * Math.PI * 2 - Math.PI / 2;
+      n.tx = cx + Math.cos(a) * R;
+      n.ty = cy + Math.sin(a) * R;
+    });
+  }
+
+  /* ================= FORCE SIMULATION ================= */
+  var params = { rep: 9000, link: 190, curve: 0.18 };
+  var alpha = 1, DAMP = 0.86;
+
+  function stepForce() {
+    var i, j, a, b, dx, dy, d2, d, f;
+
+    // pairwise repulsion
+    for (i = 0; i < nodes.length; i++) {
+      a = nodes[i];
+      for (j = i + 1; j < nodes.length; j++) {
+        b = nodes[j];
+        dx = b.x - a.x; dy = b.y - a.y;
+        d2 = dx * dx + dy * dy;
+        if (d2 < 1e-4) { dx = (Math.random() - 0.5) * 2; dy = (Math.random() - 0.5) * 2; d2 = 4; }
+        d = Math.sqrt(d2);
+        f = params.rep / d2;
+        var ux = dx / d, uy = dy / d;
+        a.vx -= ux * f; a.vy -= uy * f;
+        b.vx += ux * f; b.vy += uy * f;
+
+        // hard collision so glyphs never overlap
+        var minD = a.r + b.r + 26;
+        if (d < minD) {
+          var push = (minD - d) * 0.5;
+          a.x -= ux * push; a.y -= uy * push;
+          b.x += ux * push; b.y += uy * push;
+        }
+      }
+    }
+
+    // springs along hoses
+    edges.forEach(function (e) {
+      dx = e.t.x - e.s.x; dy = e.t.y - e.s.y;
+      d = Math.sqrt(dx * dx + dy * dy) || 0.001;
+      var rest = params.link + e.s.r + e.t.r;
+      f = (d - rest) * 0.035;
+      var ux = dx / d, uy = dy / d;
+      e.s.vx += ux * f; e.s.vy += uy * f;
+      e.t.vx -= ux * f; e.t.vy -= uy * f;
+    });
+
+    // gentle centring
+    var cx = W / 2, cy = H / 2;
+    nodes.forEach(function (n) {
+      n.vx += (cx - n.x) * 0.0016;
+      n.vy += (cy - n.y) * 0.0016;
+    });
+
+    // integrate
+    var energy = 0;
+    nodes.forEach(function (n) {
+      if (n.pinned || n === dragNode) { n.vx = n.vy = 0; return; }
+      n.vx *= DAMP; n.vy *= DAMP;
+      var sp = Math.sqrt(n.vx * n.vx + n.vy * n.vy);
+      var cap = 28;
+      if (sp > cap) { n.vx = n.vx / sp * cap; n.vy = n.vy / sp * cap; }
+      n.x += n.vx * alpha;
+      n.y += n.vy * alpha;
+      energy += sp;
+
+      var m = n.r + 16;
+      n.x = Math.max(m, Math.min(W - m, n.x));
+      n.y = Math.max(m, Math.min(H - m, n.y));
+    });
+
+    return energy / Math.max(1, nodes.length);
+  }
+
+  function stepEase() {
+    var energy = 0;
+    nodes.forEach(function (n) {
+      if (n === dragNode || n.tx === undefined) return;
+      var dx = n.tx - n.x, dy = n.ty - n.y;
+      n.x += dx * 0.13;
+      n.y += dy * 0.13;
+      energy += Math.sqrt(dx * dx + dy * dy);
+    });
+    return energy / Math.max(1, nodes.length);
+  }
+
+  /* ================= GLYPHS ================= */
+  function glyph(ctx, cls, x, y, r, color) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = Math.max(1.2, r * 0.075);
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    var s = r * 0.62;
+
+    if (cls === "engine") {
+      ctx.strokeRect(-s, -s * 0.55, s * 2, s * 1.3);
+      for (var i = 0; i < 3; i++) {
+        var bx = -s * 0.62 + i * s * 0.62;
+        ctx.strokeRect(bx - s * 0.19, -s * 1.02, s * 0.38, s * 0.48);
+      }
+    } else if (cls === "radiator") {
+      ctx.strokeRect(-s, -s * 0.82, s * 2, s * 1.64);
+      ctx.lineWidth = Math.max(0.9, r * 0.05);
+      for (var k = 1; k < 5; k++) {
+        var fx = -s + (s * 2 / 5) * k;
+        ctx.beginPath(); ctx.moveTo(fx, -s * 0.62); ctx.lineTo(fx, s * 0.62); ctx.stroke();
+      }
+    } else if (cls === "water_pump") {
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.92, 0, Math.PI * 2); ctx.stroke();
+      for (var b = 0; b < 3; b++) {
+        var a0 = (b / 3) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(
+          Math.cos(a0 + 0.5) * s * 0.62, Math.sin(a0 + 0.5) * s * 0.62,
+          Math.cos(a0) * s * 0.86, Math.sin(a0) * s * 0.86
+        );
+        ctx.stroke();
+      }
+    } else if (cls === "thermostat") {
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.92, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.5, s * 0.42);
+      ctx.lineTo(0, -s * 0.5);
+      ctx.lineTo(s * 0.5, s * 0.42);
+      ctx.closePath();
+      ctx.stroke();
+    } else if (cls === "coolant_reservoir") {
+      ctx.beginPath();
+      ctx.moveTo(-s * 0.72, -s * 0.5);
+      ctx.lineTo(-s * 0.72, s * 0.86);
+      ctx.lineTo(s * 0.72, s * 0.86);
+      ctx.lineTo(s * 0.72, -s * 0.5);
+      ctx.stroke();
+      ctx.strokeRect(-s * 0.26, -s * 0.95, s * 0.52, s * 0.45);
+      ctx.lineWidth = Math.max(0.9, r * 0.05);
+      ctx.beginPath(); ctx.moveTo(-s * 0.72, s * 0.2); ctx.lineTo(s * 0.72, s * 0.2); ctx.stroke();
+    } else {
+      ctx.beginPath(); ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  /* ================= CANVAS ================= */
+  var cv = document.getElementById("cv");
+  var ctx = cv.getContext("2d");
+  var stage = document.getElementById("stage");
+  var dpr = 1, needsDraw = true;
+
+  function resize() {
+    var rect = stage.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.max(320, Math.round(rect.width));
+    H = Math.max(320, Math.round(rect.height));
+    cv.width = Math.round(W * dpr);
+    cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (mode === "cad") layoutCAD();
+    if (mode === "loop") layoutLoop();
+    needsDraw = true;
+  }
+
+  function edgeGeom(e) {
+    var dx = e.t.x - e.s.x, dy = e.t.y - e.s.y;
+    var d = Math.sqrt(dx * dx + dy * dy) || 1;
+    var mx = (e.s.x + e.t.x) / 2, my = (e.s.y + e.t.y) / 2;
+    // perpendicular bow: keeps distinct hoses from lying on top of each other
+    var bow = d * params.curve * 0.5 + e.sIdx * 34;
+    var px = -dy / d, py = dx / d;
+    return {
+      cx: mx + px * bow, cy: my + py * bow,
+      // point on the quadratic at t = 0.5
+      mx: 0.25 * e.s.x + 0.5 * (mx + px * bow) + 0.25 * e.t.x,
+      my: 0.25 * e.s.y + 0.5 * (my + py * bow) + 0.25 * e.t.y
+    };
+  }
+
+  function pointOnEdge(e, t) {
+    var g = edgeGeom(e), u = 1 - t;
+    return {
+      x: u * u * e.s.x + 2 * u * t * g.cx + t * t * e.t.x,
+      y: u * u * e.s.y + 2 * u * t * g.cy + t * t * e.t.y
+    };
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = P.bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // engineering grid
+    ctx.strokeStyle = P.grid;
+    ctx.lineWidth = 1;
+    var g = 34;
+    ctx.beginPath();
+    for (var x = (W % g) / 2; x < W; x += g) { ctx.moveTo(Math.round(x) + 0.5, 0); ctx.lineTo(Math.round(x) + 0.5, H); }
+    for (var y = (H % g) / 2; y < H; y += g) { ctx.moveTo(0, Math.round(y) + 0.5); ctx.lineTo(W, Math.round(y) + 0.5); }
+    ctx.stroke();
+
+    // ---- edges ----
+    edges.forEach(function (e) {
+      var gm = edgeGeom(e);
+      var sel = selected && selected.kind === "edge" && selected.ref === e;
+      var hov = hovered && hovered.kind === "edge" && hovered.ref === e;
+      var col = hoseColor(e);
+
+      if (sel || hov) {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.2;
+        ctx.lineWidth = e.w + 11;
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(e.s.x, e.s.y);
+        ctx.quadraticCurveTo(gm.cx, gm.cy, e.t.x, e.t.y);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.strokeStyle = col;
+      ctx.lineWidth = e.w;
+      ctx.lineCap = "round";
+      // Colour now carries hose identity, so connection status moves to the
+      // stroke pattern: solid = both ends connected, dashed = an end needs review.
+      ctx.setLineDash(e.review ? [Math.max(5, e.w * 2.2), Math.max(4, e.w * 1.7)] : []);
+      ctx.beginPath();
+      ctx.moveTo(e.s.x, e.s.y);
+      ctx.quadraticCurveTo(gm.cx, gm.cy, e.t.x, e.t.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // endpoint status pips
+      e.ends.forEach(function (end) {
+        var isS = end.node === e.s.id;
+        var p = pointOnEdge(e, isS ? 0.14 : 0.86);
+        ctx.fillStyle = end.status === "connected" ? P.ok : P.warn;
+        ctx.strokeStyle = P.bg;
+        ctx.lineWidth = 1.6;
+        var hs = 3.6;
+        ctx.beginPath();
+        ctx.rect(p.x - hs, p.y - hs, hs * 2, hs * 2);
+        ctx.fill();
+        ctx.stroke();
+      });
+
+      // hose label on a chip so it stays readable over any line
+      var label = e.name;
+      ctx.font = "600 10.5px " + monoFont();
+      var tw = ctx.measureText(label).width;
+      ctx.fillStyle = P.bg;
+      ctx.globalAlpha = 0.92;
+      roundRect(ctx, gm.mx - tw / 2 - 5, gm.my - 8, tw + 10, 16, 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1;
+      roundRect(ctx, gm.mx - tw / 2 - 5, gm.my - 8, tw + 10, 16, 2);
+      ctx.stroke();
+      ctx.fillStyle = col;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(label, gm.mx, gm.my + 0.5);
+    });
+
+    // ---- nodes ----
+    nodes.forEach(function (n) {
+      var sel = selected && selected.kind === "node" && selected.ref === n;
+      var hov = hovered && hovered.kind === "node" && hovered.ref === n;
+
+      if (sel || hov) {
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.r + 8, 0, Math.PI * 2);
+        ctx.fillStyle = P.accent;
+        ctx.globalAlpha = 0.14;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      ctx.beginPath();
+      ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2);
+      ctx.fillStyle = P.surface;
+      ctx.fill();
+      ctx.strokeStyle = sel ? P.accent : P.ink3;
+      ctx.lineWidth = sel ? 2.2 : 1.3;
+      ctx.stroke();
+
+      glyph(ctx, n.cls, n.x, n.y, n.r, sel ? P.accent : P.ink2);
+
+      // pin marker
+      if (n.pinned) {
+        ctx.beginPath();
+        ctx.arc(n.x + n.r * 0.72, n.y - n.r * 0.72, 3.4, 0, Math.PI * 2);
+        ctx.fillStyle = P.accent;
+        ctx.fill();
+        ctx.strokeStyle = P.bg;
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+
+      // label under the node
+      var nm = n.label;
+      ctx.font = "600 11px " + monoFont();
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      var w = ctx.measureText(nm).width;
+      ctx.fillStyle = P.bg;
+      ctx.globalAlpha = 0.9;
+      roundRect(ctx, n.x - w / 2 - 4, n.y + n.r + 6, w + 8, 15, 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = sel ? P.accent : P.ink;
+      ctx.fillText(nm, n.x, n.y + n.r + 8.5);
+
+      ctx.font = "10px " + monoFont();
+      ctx.fillStyle = P.ink3;
+      ctx.fillText(n.ports.length + (n.ports.length === 1 ? " port" : " ports"), n.x, n.y + n.r + 24);
+    });
+  }
+
+  function monoFont() {
+    return 'ui-monospace, "Cascadia Mono", "JetBrains Mono", Consolas, monospace';
+  }
+
+  // Fixed-order categorical assignment. The set is validated for 5 slots; a
+  // sixth hose onward falls to neutral "other" rather than cycling a hue,
+  // which would make two different hoses share a colour.
+  function hoseColor(e) {
+    return e.slot < P.hose.length ? P.hose[e.slot] : P.ink3;
+  }
+
+  function shortName(s) {
+    if (s.length <= 16) return s.replace(/_$/, "");
+    return s.slice(0, 15).replace(/_$/, "") + "…";
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.lineTo(x + w - r, y); c.quadraticCurveTo(x + w, y, x + w, y + r);
+    c.lineTo(x + w, y + h - r); c.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    c.lineTo(x + r, y + h); c.quadraticCurveTo(x, y + h, x, y + h - r);
+    c.lineTo(x, y + r); c.quadraticCurveTo(x, y, x + r, y);
+    c.closePath();
+  }
+
+  /* ================= ANIMATION LOOP ================= */
+  var meterFill = document.getElementById("meterFill");
+  var alphaTxt = document.getElementById("alphaTxt");
+  var lastE = 0;
+
+  function tick() {
+    var e = mode === "force" ? stepForce() : stepEase();
+    lastE = lastE * 0.8 + e * 0.2;
+
+    if (mode === "force") alpha = Math.max(0.05, alpha * 0.995);
+
+    var pct = Math.max(0, Math.min(100, 100 - Math.min(lastE, 10) * 10));
+    meterFill.style.width = pct.toFixed(0) + "%";
+    var settled = lastE < 0.25;
+    meterFill.classList.toggle("settled", settled);
+    alphaTxt.textContent = settled ? "settled" : "E " + lastE.toFixed(2);
+
+    draw();
+    requestAnimationFrame(tick);
+  }
+
+  /* ================= HIT TESTING ================= */
+  var hovered = null, selected = null, dragNode = null, dragDX = 0, dragDY = 0;
+
+  function pick(mx, my) {
+    for (var i = nodes.length - 1; i >= 0; i--) {
+      var n = nodes[i];
+      if ((mx - n.x) * (mx - n.x) + (my - n.y) * (my - n.y) <= (n.r + 6) * (n.r + 6)) {
+        return { kind: "node", ref: n };
+      }
+    }
+    for (var j = 0; j < edges.length; j++) {
+      var e = edges[j];
+      for (var t = 0; t <= 1.0001; t += 0.04) {
+        var p = pointOnEdge(e, t);
+        var dd = (mx - p.x) * (mx - p.x) + (my - p.y) * (my - p.y);
+        if (dd < 121) return { kind: "edge", ref: e };
+      }
+    }
+    return null;
+  }
+
+  function evtPos(ev) {
+    var r = cv.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  }
+
+  var tip = document.getElementById("tip");
+
+  cv.addEventListener("pointermove", function (ev) {
+    var p = evtPos(ev);
+    if (dragNode) {
+      dragNode.x = p.x + dragDX;
+      dragNode.y = p.y + dragDY;
+      dragNode.tx = dragNode.x;
+      dragNode.ty = dragNode.y;
+      alpha = Math.max(alpha, 0.55);
+      return;
+    }
+    hovered = pick(p.x, p.y);
+    if (hovered) {
+      var txt;
+      if (hovered.kind === "node") {
+        txt = hovered.ref.label + '  <span class="muted">' + hovered.ref.ports.length + ' openings · ' + hovered.ref.deg + ' hoses</span>';
+      } else {
+        var e = hovered.ref;
+        txt = e.name + '  <span class="muted">OD ' + e.od + ' / ID ' + e.idd + ' mm</span>';
+      }
+      tip.innerHTML = txt;
+      tip.classList.add("on");
+      var tw = tip.offsetWidth, th = tip.offsetHeight;
+      tip.style.left = Math.max(6, Math.min(W - tw - 6, p.x + 14)) + "px";
+      tip.style.top = Math.max(6, Math.min(H - th - 6, p.y - th - 10)) + "px";
+    } else {
+      tip.classList.remove("on");
+    }
+  });
+
+  cv.addEventListener("pointerleave", function () {
+    hovered = null;
+    tip.classList.remove("on");
+  });
+
+  cv.addEventListener("pointerdown", function (ev) {
+    var p = evtPos(ev);
+    var hit = pick(p.x, p.y);
+    selected = hit;
+    renderInspector();
+    if (hit && hit.kind === "node") {
+      dragNode = hit.ref;
+      dragDX = hit.ref.x - p.x;
+      dragDY = hit.ref.y - p.y;
+      cv.classList.add("dragging");
+      cv.setPointerCapture(ev.pointerId);
+    }
+  });
+
+  cv.addEventListener("pointerup", function (ev) {
+    if (dragNode) {
+      dragNode.pinned = true;
+      dragNode.vx = dragNode.vy = 0;
+      dragNode = null;
+      cv.classList.remove("dragging");
+      alpha = Math.max(alpha, 0.5);
+      try { cv.releasePointerCapture(ev.pointerId); } catch (err) {}
+    }
+  });
+
+  cv.addEventListener("dblclick", function (ev) {
+    var p = evtPos(ev);
+    var hit = pick(p.x, p.y);
+    if (hit && hit.kind === "node") {
+      hit.ref.pinned = false;
+      alpha = 1;
+    }
+  });
+
+  /* ================= INSPECTOR ================= */
+  var inspector = document.getElementById("inspector");
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function num(v, u) {
+    if (v === null || v === undefined) return "—";
+    return (Math.round(v * 1000) / 1000) + (u ? " " + u : "");
+  }
+
+  function renderInspector() {
+    if (!selected) {
+      inspector.innerHTML = '<p class="empty">Select a component or hose in the graph.</p>';
+      return;
+    }
+
+    var h = "";
+
+    if (selected.kind === "node") {
+      var n = selected.ref;
+      h += '<div><div class="insp-sub">Component</div>';
+      h += '<div class="insp-title">' + esc(n.label) + '</div></div>';
+
+      h += '<table class="kv">';
+      h += '<tr><th>CAD part name</th><td class="rawname">' + esc(n.name) + '</td></tr>';
+      h += '<tr><th>Class</th><td>' + esc(n.cls) + '</td></tr>';
+      h += '<tr><th>Instance</th><td>' + esc(n.id) + '</td></tr>';
+      h += '<tr><th>Openings</th><td>' + n.ports.length + '</td></tr>';
+      h += '<tr><th>Hoses attached</th><td>' + n.deg + '</td></tr>';
+      h += '<tr><th>Position X</th><td>' + num(n.cad[0]) + '</td></tr>';
+      h += '<tr><th>Position Y</th><td>' + num(n.cad[1]) + '</td></tr>';
+      h += '<tr><th>Position Z</th><td>' + num(n.cad[2]) + '</td></tr>';
+      h += '</table>';
+
+      h += '<div class="insp-sub">Openings</div>';
+      n.ports.forEach(function (p) {
+        var attached = null;
+        edges.forEach(function (e) {
+          e.ends.forEach(function (end) { if (end.port === p.id) attached = { e: e, end: end }; });
+        });
+        h += '<div class="endcard' + (attached && attached.end.status !== "connected" ? " warnend" : "") + '">';
+        h += '<div class="ehead"><span class="ename">' + esc(p.id.replace(n.id + "_", "")) + '</span>';
+        if (attached) {
+          h += '<span class="pill ' + (attached.end.status === "connected" ? "ok" : "warn") + '">' +
+               (attached.end.status === "connected" ? "connected" : "review") + '</span>';
+        }
+        h += '</div>';
+        h += '<table class="kv"><tr><th>Bore Ø</th><td>' + num(p.dia, "mm") + '</td></tr>';
+        if (attached) h += '<tr><th>Hose</th><td>' + esc(attached.e.name) + '</td></tr>';
+        h += '</table></div>';
+      });
+
+    } else {
+      var e = selected.ref;
+      h += '<div><div class="insp-sub">Hose · ' + esc(e.id) + '</div>';
+      h += '<div class="insp-title"><span class="titlebar" style="background:' + hoseColor(e) + '"></span>' + esc(e.name) + '</div></div>';
+      h += '<div>' + (e.review
+        ? '<span class="pill warn">needs review</span>'
+        : '<span class="pill ok">fully connected</span>') + '</div>';
+
+      h += '<table class="kv">';
+      h += '<tr><th>Outer Ø</th><td>' + num(e.od, "mm") + '</td></tr>';
+      h += '<tr><th>Inner Ø</th><td>' + num(e.idd, "mm") + '</td></tr>';
+      h += '<tr><th>Joins</th><td>' + esc(e.s.label) + ' ↔ ' + esc(e.t.label) + '</td></tr>';
+      h += '</table>';
+
+      h += '<div class="insp-sub">Ends</div>';
+      e.ends.forEach(function (end) {
+        var bad = end.status !== "connected";
+        h += '<div class="endcard' + (bad ? " warnend" : "") + '">';
+        var endNode = byId[end.node];
+        h += '<div class="ehead"><span class="ename">' + esc(endNode ? endNode.label : end.nodeName) + '</span>';
+        h += '<span class="pill ' + (bad ? "warn" : "ok") + '">' + (bad ? "review" : "connected") + '</span></div>';
+        h += '<table class="kv">';
+        h += '<tr><th>Opening Ø</th><td>' + num(end.dia, "mm") + '</td></tr>';
+        h += '<tr><th>Matched ring Ø</th><td>' + num(end.ring, "mm") + '</td></tr>';
+        h += '<tr><th>Ø error</th><td class="' + (end.compat ? "good" : "bad") + '">' + num(end.err, "mm") + '</td></tr>';
+        h += '<tr><th>Axial gap</th><td>' + num(end.gap, "mm") + '</td></tr>';
+        h += '<tr><th>Lateral offset</th><td>' + num(end.lat, "mm") + '</td></tr>';
+        h += '<tr><th>Axis angle</th><td>' + num(end.ang, "°") + '</td></tr>';
+        h += '</table>';
+        var reason = DATA.reviewReasons[end.hosePort];
+        if (bad && reason) h += '<div class="note">' + esc(reason) + '</div>';
+        h += '</div>';
+      });
+    }
+
+    inspector.innerHTML = h;
+  }
+
+  /* ================= CHROME ================= */
+  function renderStats() {
+    var s = DATA.stats;
+    var cells = [
+      { k: "Components", v: nodes.length, c: "" },
+      { k: "Hoses", v: edges.length, c: "" },
+      { k: "Hose ends", v: s.ports, c: "" },
+      { k: "Connected", v: s.connections, c: "okv" },
+      { k: "Needs review", v: s.review, c: s.review > 0 ? "warnv" : "" },
+      { k: "Unmatched", v: s.unmatched, c: s.unmatched > 0 ? "warnv" : "" }
+    ];
+    document.getElementById("stats").innerHTML = cells.map(function (c) {
+      return '<div class="stat"><span class="k">' + c.k + '</span><span class="v ' + c.c + '">' + c.v + '</span></div>';
+    }).join("");
+
+    document.getElementById("asmTitle").textContent = DATA.assembly + " — Coolant Circuit Connection Graph";
+    document.getElementById("frameTag").textContent = "Frame: " + DATA.frame;
+    document.getElementById("methodTxt").textContent = DATA.method;
+
+    var t = DATA.thresholds, rows = "";
+    rows += '<tr><th>Diameter tolerance</th><td>' + t.diameter_tolerance_mm + ' mm</td></tr>';
+    rows += '<tr><th>Max axis angle</th><td>' + t.max_axis_angle_deg + '°</td></tr>';
+    rows += '<tr><th>Interface search</th><td>' + t.max_interface_search_mm + ' mm</td></tr>';
+    rows += '<tr><th>Ray search</th><td>' + t.ray_search_mm + ' mm</td></tr>';
+    document.getElementById("thresholds").innerHTML = rows;
+  }
+
+  function renderHoseLegend() {
+    var host = document.getElementById("hoseLegend");
+    if (!host) return;
+    host.innerHTML = edges.map(function (e) {
+      return '<button type="button" class="hoseitem" data-edge="' + esc(e.id) + '">' +
+        '<span class="bar" style="background:' + hoseColor(e) + '"></span>' +
+        '<span>' + esc(e.name) + '</span>' +
+        (e.review ? '<span class="flag">review</span>' : '') +
+        '<span class="dims">Ø' + e.od + '</span>' +
+        '</button>';
+    }).join("");
+    host.querySelectorAll(".hoseitem").forEach(function (b) {
+      b.addEventListener("click", function () {
+        var e = edges.filter(function (x) { return x.id === b.dataset.edge; })[0];
+        if (!e) return;
+        selected = { kind: "edge", ref: e };
+        renderInspector();
+      });
+    });
+  }
+
+  function drawLegendGlyphs() {
+    [["lgPump", "water_pump"], ["lgRad", "radiator"], ["lgEng", "engine"],
+     ["lgTherm", "thermostat"], ["lgTank", "coolant_reservoir"]].forEach(function (p) {
+      var c = document.getElementById(p[0]);
+      if (!c) return;
+      var g = c.getContext("2d");
+      var d = Math.min(window.devicePixelRatio || 1, 2);
+      c.width = 22 * d; c.height = 22 * d;
+      g.setTransform(d, 0, 0, d, 0, 0);
+      g.clearRect(0, 0, 22, 22);
+      glyph(g, p[1], 11, 11, 15, P.ink2);
+    });
+  }
+
+  /* ================= CONTROLS ================= */
+  document.querySelectorAll(".segmented button").forEach(function (b) {
+    b.addEventListener("click", function () {
+      document.querySelectorAll(".segmented button").forEach(function (o) {
+        o.setAttribute("aria-pressed", String(o === b));
+      });
+      mode = b.dataset.mode;
+      if (mode === "cad") layoutCAD();
+      if (mode === "loop") layoutLoop();
+      if (mode === "force") { alpha = 1; nodes.forEach(function (n) { n.pinned = false; }); }
+    });
+  });
+
+  function bindSlider(id, vid, key, fmt) {
+    var s = document.getElementById(id), v = document.getElementById(vid);
+    s.addEventListener("input", function () {
+      params[key] = parseFloat(s.value);
+      v.textContent = fmt ? fmt(params[key]) : params[key];
+      if (mode === "force") alpha = Math.max(alpha, 0.45);
+    });
+  }
+  bindSlider("sRep", "vRep", "rep");
+  bindSlider("sLink", "vLink", "link");
+  bindSlider("sCurve", "vCurve", "curve", function (x) { return x.toFixed(2); });
+
+  document.getElementById("btnShake").addEventListener("click", function () {
+    nodes.forEach(function (n) {
+      n.vx += (Math.random() - 0.5) * 44;
+      n.vy += (Math.random() - 0.5) * 44;
+    });
+    alpha = 1;
+  });
+
+  document.getElementById("btnReset").addEventListener("click", function () {
+    nodes.forEach(function (n) { n.pinned = false; });
+    seedCircle();
+    alpha = 1;
+    selected = null;
+    renderInspector();
+  });
+
+  /* ================= LOAD ANOTHER ASSEMBLY ================= */
+  stage.addEventListener("dragover", function (ev) { ev.preventDefault(); });
+  stage.addEventListener("drop", function (ev) {
+    ev.preventDefault();
+    var f = ev.dataTransfer.files && ev.dataTransfer.files[0];
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var raw = JSON.parse(fr.result);
+        DATA = normalise(raw);
+        buildModel(DATA);
+        renderStats();
+        renderHoseLegend();
+        seedCircle();
+        selected = null;
+        renderInspector();
+        alpha = 1;
+        mode = "force";
+        document.querySelectorAll(".segmented button").forEach(function (o) {
+          o.setAttribute("aria-pressed", String(o.dataset.mode === "force"));
+        });
+        document.getElementById("srcPath").textContent = f.name;
+      } catch (err) {
+        alert("That file could not be read as a step-9 connection graph.");
+      }
+    };
+    fr.readAsText(f);
+  });
+
+  // Accept a raw connection_graph.json exactly as the pipeline writes it.
+  function normalise(raw) {
+    if (raw.nodes && raw.edges) return raw;
+    var comp = {};
+    (raw.target_interfaces || []).forEach(function (t) {
+      var k = t.component_instance_id;
+      comp[k] = comp[k] || { id: k, name: t.component_name, cls: t.component_class, ports: [], pts: [] };
+      comp[k].ports.push({ id: t.target_port_id, dia: t.opening_diameter_mm, rings: t.ring_diameters_mm });
+      comp[k].pts.push(t.center);
+    });
+    var nodesOut = Object.keys(comp).map(function (k) {
+      var c = comp[k], n = c.pts.length;
+      return {
+        id: c.id, name: c.name, cls: c.cls, ports: c.ports,
+        pos: [0, 1, 2].map(function (i) {
+          return c.pts.reduce(function (s, p) { return s + p[i]; }, 0) / n;
+        })
+      };
+    });
+    var hm = {};
+    (raw.connections || []).forEach(function (c) {
+      var h = c.hose_instance_id;
+      hm[h] = hm[h] || { id: h, name: c.hose_name, od: c.evidence.hose_od_mm, idd: c.evidence.hose_id_mm, ends: [] };
+      var dm = c.evidence.diameter_match || {};
+      hm[h].ends.push({
+        node: c.target_instance_id, nodeName: c.target_name, port: c.target_port_id,
+        hosePort: c.hose_port_id, status: c.status, conf: c.confidence,
+        dia: c.evidence.target_interface.opening_diameter_mm,
+        ring: dm.matched_ring_diameter_mm, err: dm.diameter_error_mm, compat: dm.compatible,
+        gap: c.evidence.axial_gap_mm, lat: c.evidence.lateral_offset_mm, ang: c.evidence.axis_angle_deg
+      });
+    });
+    var edgesOut = Object.keys(hm).map(function (k) {
+      var h = hm[k];
+      return { id: h.id, name: h.name, od: h.od, idd: h.idd, source: h.ends[0].node, target: h.ends[1].node, ends: h.ends };
+    }).filter(function (e) { return e.ends.length === 2; });
+    var rr = {};
+    (raw.review_queue || []).forEach(function (r) { rr[r.hose_port_id] = r.reason || ""; });
+    return {
+      assembly: raw.assembly_id, method: raw.method, frame: raw.coordinate_frame,
+      thresholds: raw.thresholds, interpretation: raw.interpretation,
+      stats: {
+        ports: raw.port_count, interfaces: raw.target_interface_count,
+        connections: raw.connection_count, review: raw.review_required_count,
+        unmatched: raw.unmatched_count
+      },
+      reviewReasons: rr, nodes: nodesOut, edges: edgesOut
+    };
+  }
+
+  /* ================= BOOT ================= */
+  window.addEventListener("resize", resize);
+  renderStats();
+  renderHoseLegend();
+  drawLegendGlyphs();
+  resize();
+  seedCircle();
+  renderInspector();
+  requestAnimationFrame(tick);
+})();
+</script>
